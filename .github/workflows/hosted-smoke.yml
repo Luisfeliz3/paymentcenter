@@ -1,0 +1,61 @@
+name: Hosted Payment Center smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [paymentcenterdeployV2]
+    paths: [.github/workflows/hosted-smoke.yml]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify hosted login, accounts, statements, and logout
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const base = 'https://paymentcenter-a25t.onrender.com';
+          const send = (path, options = {}) => fetch(base + path, { ...options, signal: AbortSignal.timeout(30000) });
+          const page = await send('/login');
+          assert.equal(page.status, 200);
+          assert.match(await page.text(), /Payment Center/);
+          assert.equal((await send('/api/portfolio')).status, 401);
+          const login = await send('/api/auth/login', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'jordan@example.com', password: 'JordanDemo!2026' }),
+          });
+          assert.equal(login.status, 200, 'Demo login must succeed');
+          const cookie = login.headers.get('set-cookie')?.split(';')[0];
+          assert(cookie?.startsWith('pc_session='));
+          const headers = { Cookie: cookie };
+          try {
+            const me = await send('/api/auth/me', { headers });
+            assert.equal(me.status, 200);
+            assert.equal((await me.json()).name, 'Jordan Taylor');
+            const response = await send('/api/portfolio', { headers });
+            assert.equal(response.status, 200);
+            const portfolio = await response.json();
+            assert.equal(portfolio.name, 'Jordan Taylor');
+            assert.deepEqual(Object.keys(portfolio.cards).sort(), ['everyday', 'travel']);
+            for (const card of Object.values(portfolio.cards)) {
+              assert(Number.isSafeInteger(card.balance));
+              assert(card.transactions.length >= 38);
+              assert.equal(card.statements.length, 3);
+              for (const statement of card.statements) {
+                assert.equal(statement.previous + statement.rows.reduce((n, tx) => n + tx.amount, 0), statement.balance);
+              }
+            }
+            console.log('PASS: Login page, anonymous access rejection, Jordan login, both cards, activity and statement reconciliation');
+          } finally {
+            const logout = await send('/api/auth/logout', {
+              method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{}',
+            });
+            assert.equal(logout.status, 200);
+          }
+          assert.equal((await send('/api/portfolio', { headers })).status, 401);
+          console.log('PASS: Logout revokes the authenticated session');
+          NODE
