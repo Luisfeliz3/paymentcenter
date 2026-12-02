@@ -25,3 +25,7 @@ Production hosting needs Node.js 22, the `MONGODB_URI` environment variable, a b
 Open /login and sign in to reach /dashboard. Anonymous API requests return 401. POST /api/auth/login accepts email and password, GET /api/auth/me returns the signed-in user, and POST /api/auth/logout revokes the session. Passwords are hashed with salted scrypt. MongoDB stores hashes of opaque session tokens. Existing browser demo portfolios remain in their original collection. Jordan uses a separate stable account record.
 
 Run the focused authentication regression check with node --test auth.test.js. Existing Playwright tests must sign in before accessing the portfolio or making account changes. Tests that change Jordan’s account share his data and should run sequentially or use separate test accounts.
+ /Volumes/lefty/mongodb/bin/mongod \
+  --dbpath /Volumes/lefty/leftyDevelopment/paymentcenter-mongo-data \
+  --bind_ip 127.0.0.1 \
+  --port 27017
