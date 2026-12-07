@@ -48,18 +48,19 @@ export async function installAuth(api, db, portfolios, demoPortfolio, asyncRoute
     if (typeof suppliedPassword !== "string" || suppliedPassword.length > 256) {
       return res.status(401).json({ error: "Email or password is incorrect." });
     }
-    const user = await users.findOne({ _id: email });
+    const found = await users.findOne({ _id: suppliedEmail });
+    const user = found || await users.findOne({ _id: email });
     const candidate = await derive(suppliedPassword, user.salt, 64);
-    if (!timingSafeEqual(Buffer.from(user.hash, "hex"), candidate) || suppliedEmail !== email) {
+    if (!timingSafeEqual(Buffer.from(user.hash, "hex"), candidate) || !found) {
       return res.status(401).json({ error: "Email or password is incorrect." });
     }
     const previous = tokenFrom(req);
     if (previous) await sessions.deleteOne({ _id: digest(previous) });
     const token = randomBytes(32).toString("hex");
-    await sessions.insertOne({ _id: digest(token), userId: email, portfolioId: user.portfolioId,
+    await sessions.insertOne({ _id: digest(token), userId: user._id, portfolioId: user.portfolioId,
       expiresAt: new Date(now + lifetime) });
     res.cookie(cookieName, token, { ...cookieOptions(req), maxAge: lifetime });
-    res.json({ name: user.name, email });
+    res.json({ name: user.name, email: user._id });
   }));
 
   api.post("/auth/logout", asyncRoute(async (req, res) => {
@@ -74,7 +75,12 @@ export async function installAuth(api, db, portfolios, demoPortfolio, asyncRoute
     const session = token && await sessions.findOne({ _id: digest(token), expiresAt: { $gt: new Date() } });
     if (!session) return res.status(401).json({ error: "Please sign in to your account." });
     req.accountId = session.portfolioId;
+    req.userId = session.userId;
     next();
   }));
-  api.get("/auth/me", (_req, res) => res.json({ name: "Jordan Taylor", email }));
+  api.get("/auth/me", asyncRoute(async (req, res) => {
+    const user = await users.findOne({ _id: req.userId });
+    if (!user) return res.status(401).json({ error: "Please sign in to your account." });
+    res.json({ name: user.name, email: user._id });
+  }));
 }

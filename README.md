@@ -29,3 +29,48 @@ Run the focused authentication regression check with node --test auth.test.js. E
   --dbpath /Volumes/lefty/leftyDevelopment/paymentcenter-mongo-data \
   --bind_ip 127.0.0.1 \
   --port 27017
+## Playwright Studio demo scenarios
+
+Start the app and local MongoDB with `npm run devmode`. In a second Terminal,
+run `npm run seed:studio` from this repository. This explicitly resets only
+`account:jordan` and `account:empty` and upserts their two demo users in the
+configured database. It overwrites payments, disputes, preferences and other
+changes on those two portfolios. Other portfolios are preserved. Run the same
+command to restore the baseline before or after a mutating test. Reload the app
+after a reset. Ordinary server restarts preserve the stored seed.
+
+| Account | Default demo password | Baseline |
+| --- | --- | --- |
+| jordan@example.com | JordanDemo!2026 | Two cards. Everyday balance $425.50, minimum $35.00, due Dec 25, 2026. |
+| empty@example.com | EmptyDemo!2026 | Alex Morgan, one active card with zero balance and no activity, payments or statements. |
+
+`JORDAN_DEMO_PASSWORD` and `EMPTY_DEMO_PASSWORD` override the seed passwords.
+Use the same Jordan override when starting the server and running the seed.
+The seed honors `MONGODB_URI`, defaulting to the local `payment_center` database.
+
+Studio's read-only discovery can visit /dashboard, /activity, /payments and
+/statements after signing in. GET /api/portfolio returns `cards` as an object,
+with integer USD cents. Jordan has `cards.everyday` and `cards.travel`.
+The empty account has only `cards.everyday`.
+
+[fixtures/studio-scenarios.json](fixtures/studio-scenarios.json) is a versioned
+scenario catalog for Studio development. Each scenario identifies the account,
+page/API location, record and expected values. It is an application fixture
+contract. An automatic Studio importer for this catalog has not been added.
+
+Transactions have stable UUID IDs for the existing dispute/payment APIs and
+human-readable references such as `txn-demo-002`. Activity rows expose those
+references through `data-testid`, and the transaction dialog displays them.
+Activity is newest-first. The existing search and status filters can be checked
+against the catalog. There is no interactive sort control.
+
+Completed payments are posted Payment transactions. The payment-history view
+maps them to Completed and combines them with `scheduledPayments` (an optional
+array for older portfolios). The $50.00 scheduled record is a fixed demo entry
+for Dec 15, 2026. It does not change balances and has no execution worker.
+Failed payments and creation/cancellation of scheduled payments are unsupported.
+
+Run `npm run test:studio` and `node --test auth.test.js` for fixture and
+account-isolation regression checks. Run read-only scenarios first. The catalog
+also specifies a separate $25.00 payment test with explicit before/after values
+and a seed reset afterward.

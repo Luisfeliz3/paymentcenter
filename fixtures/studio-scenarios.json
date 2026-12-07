@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "fixtureVersion": "studio-v1",
+  "application": "Payment Center",
+  "baseUrl": "http://localhost:3000",
+  "api": "/api/portfolio",
+  "moneyUnit": "USD cents (integer)",
+  "cardsShape": "object keyed by everyday and travel; empty account has everyday only",
+  "resetCommand": "npm run seed:studio",
+  "scenarios": [
+    {
+      "id": "PC-DASH-001",
+      "account": "jordan@example.com",
+      "where": "/dashboard and GET /api/portfolio",
+      "record": "cards.everyday",
+      "expected": {
+        "balanceCents": 42550,
+        "balanceText": "$425.50",
+        "minimumDueCents": 3500,
+        "dueDate": "2026-12-25",
+        "availableCreditCents": 455455,
+        "cardStatus": "Active",
+        "cardLast4": "2048",
+        "cardCount": 2
+      },
+      "ui": {
+        "balance": ".hero .amount",
+        "minimumLabel": "Minimum remaining",
+        "dueLabel": "Due date",
+        "creditLabel": "Available credit"
+      }
+    },
+    {
+      "id": "PC-ACT-001",
+      "account": "jordan@example.com",
+      "where": "/activity and GET /api/portfolio",
+      "record": "cards.everyday.transactions",
+      "expected": {
+        "count": 4,
+        "order": [
+          "txn-demo-002",
+          "pay-demo-001",
+          "txn-demo-003",
+          "txn-demo-001"
+        ],
+        "records": [
+          {
+            "reference": "txn-demo-001",
+            "amount": 8420,
+            "date": "2026-11-12",
+            "status": "Posted"
+          },
+          {
+            "reference": "txn-demo-002",
+            "amount": 1995,
+            "date": "2026-12-03",
+            "status": "Pending"
+          },
+          {
+            "reference": "txn-demo-003",
+            "amount": -2500,
+            "date": "2026-11-18",
+            "status": "Posted"
+          }
+        ]
+      },
+      "ui": {
+        "filterLabel": "Show",
+        "pendingCount": 1,
+        "postedCount": 3,
+        "paymentsCount": 1,
+        "searchLabel": "Search transactions",
+        "searchValue": "Union Market",
+        "searchCount": 1,
+        "recordLocator": "getByTestId(reference)"
+      }
+    },
+    {
+      "id": "PC-PAY-001",
+      "account": "jordan@example.com",
+      "where": "/payments, /activity (Show = Payments), and GET /api/portfolio",
+      "record": "pay-demo-001 and pay-demo-002",
+      "expected": {
+        "completed": {
+          "reference": "pay-demo-001",
+          "amount": 3370,
+          "date": "2026-11-20",
+          "status": "Completed",
+          "apiPath": "cards.everyday.transactions",
+          "apiStatus": "Posted",
+          "apiAmount": -3370
+        },
+        "scheduled": {
+          "reference": "pay-demo-002",
+          "amount": 5000,
+          "date": "2026-12-15",
+          "status": "Scheduled",
+          "apiPath": "cards.everyday.scheduledPayments"
+        },
+        "scheduledAffectsBalance": false,
+        "scheduledAppearsInPostedActivity": false
+      },
+      "notes": "Scheduled payment is a static demo record. No execution worker or scheduling mutation is provided. Failed payments are unsupported."
+    },
+    {
+      "id": "PC-STMT-001",
+      "account": "jordan@example.com",
+      "where": "/statements and GET /api/portfolio",
+      "record": "cards.everyday.statements",
+      "expected": {
+        "count": 2,
+        "records": [
+          {
+            "id": "stmt-demo-2026-11",
+            "balance": 42550,
+            "previous": 40000,
+            "minimum": 3500,
+            "due": "2026-12-25",
+            "through": "2026-11-30",
+            "rowCount": 3
+          },
+          {
+            "id": "stmt-demo-2026-10",
+            "balance": 40000,
+            "previous": 40000,
+            "minimum": 3500,
+            "due": "2026-11-25",
+            "through": "2026-10-31",
+            "rowCount": 0
+          }
+        ]
+      },
+      "ui": {
+        "selectLabel": "Statement period",
+        "csvName": "statement-2048-2026-11-30.csv"
+      }
+    },
+    {
+      "id": "PC-EMPTY-001",
+      "account": "empty@example.com",
+      "where": "/dashboard, /activity, /payments, /statements and GET /api/portfolio",
+      "record": "cards.everyday",
+      "expected": {
+        "name": "Alex Morgan",
+        "cardCount": 1,
+        "balance": 0,
+        "minimumDue": 0,
+        "availableCredit": 500000,
+        "transactions": [],
+        "scheduledPayments": [],
+        "statements": [],
+        "activityText": "No matching transactions.",
+        "paymentsText": "No payments yet.",
+        "statementsText": "No statements available.",
+        "dueText": "No payment due"
+      }
+    },
+    {
+      "id": "PC-WRITE-001",
+      "account": "jordan@example.com",
+      "where": "/payment and POST /api/cards/everyday/payments",
+      "record": "Fresh UUID requestId for each independently reset test",
+      "mode": "mutation; run separately after read-only checks",
+      "precondition": "npm run seed:studio immediately before this test",
+      "input": {
+        "amount": 2500
+      },
+      "expected": {
+        "beforeBalance": 42550,
+        "afterBalance": 40050,
+        "minimumRemaining": 1000,
+        "statementRemaining": 40050,
+        "availableCredit": 457955,
+        "transactionCount": 5,
+        "newPaymentCount": 1,
+        "travelCardUnchanged": true,
+        "retrySameRequestIdSameAmount": "HTTP 200 with no second debit",
+        "retrySameRequestIdDifferentAmount": "HTTP 409"
+      },
+      "reset": "npm run seed:studio after this test"
+    }
+  ]
+}

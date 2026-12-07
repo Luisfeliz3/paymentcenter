@@ -18,7 +18,9 @@
     "devmode": "MONGODB_URI=mongodb://127.0.0.1:27017/payment_center concurrently --kill-others --names mongo,backend,frontend \"npm run mongo:local\" \"npm run backend:dev\" \"npm run frontend:dev\"",
     "mongo:local": "/Volumes/lefty/mongodb/bin/mongod --dbpath /Volumes/lefty/leftyDevelopment/paymentcenter-mongo-data --bind_ip 127.0.0.1 --port 27017",
     "backend:dev": "node scripts/wait-for-mongo.js && node --watch server.js",
-    "frontend:dev": "PORT=3000 npm run client"
+    "frontend:dev": "PORT=3000 npm run client",
+    "seed:studio": "node scripts/seed-studio.js",
+    "test:studio": "node --test studio-fixtures.test.js"
   },
   "author": "",
   "license": "ISC",

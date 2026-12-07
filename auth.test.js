@@ -40,6 +40,26 @@ test("Jordan login protects account access, restores identity and invalidates lo
   assert.equal(wrong.statusCode, 401);
   const login = response();
   await routes.get("/auth/login")({ headers: {}, ip: "test", body: { email: "jordan@example.com", password: process.env.JORDAN_DEMO_PASSWORD || "JordanDemo!2026" } }, login);
+  // A second seeded user must receive their own identity and portfolio.
+  const users = records.get("paymentCenterUsers");
+  users.set("empty@example.com", { ...users.get("jordan@example.com"),
+    _id: "empty@example.com", name: "Alex Morgan", portfolioId: "account:empty" });
+  const emptyLogin = response();
+  await routes.get("/auth/login")({ headers: {}, ip: "empty-test", body: {
+    email: "empty@example.com", password: process.env.JORDAN_DEMO_PASSWORD || "JordanDemo!2026",
+  } }, emptyLogin);
+  assert.equal(emptyLogin.data.email, "empty@example.com");
+  const emptyRequest = { headers: { cookie: "pc_session=" + emptyLogin.token } };
+  await guard(emptyRequest, response(), () => {});
+  assert.equal(emptyRequest.accountId, "account:empty");
+  const me = response();
+  await routes.get("/auth/me")(emptyRequest, me);
+  assert.deepEqual(me.data, { name: "Alex Morgan", email: "empty@example.com" });
+  const unknown = response();
+  await routes.get("/auth/login")({ headers: {}, ip: "unknown-test", body: {
+    email: "unknown@example.com", password: process.env.JORDAN_DEMO_PASSWORD || "JordanDemo!2026",
+  } }, unknown);
+  assert.equal(unknown.statusCode, 401);
   assert.equal(login.data.name, "Jordan Taylor");
   assert.match(login.token, /^[a-f0-9]{64}$/);
   const req = { headers: { cookie: "pc_session=" + login.token } };

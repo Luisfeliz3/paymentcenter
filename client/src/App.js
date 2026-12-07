@@ -5,7 +5,7 @@ const format = new Intl.NumberFormat("en-US", { style: "currency", currency: "US
 const money = amount => format.format(amount / 100);
 const date = value => new Date(value + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const reasons = ["Unrecognized charge", "Incorrect amount", "Duplicate charge"];
-const links = [["/dashboard", "Overview"], ["/activity", "Activity"], ["/statements", "Statements"], ["/rewards", "Rewards"], ["/accountservices", "Card services"]];
+const links = [["/dashboard", "Overview"], ["/activity", "Activity"], ["/payments", "Payment history"], ["/statements", "Statements"], ["/rewards", "Rewards"], ["/accountservices", "Card services"]];
 
 async function request(path, method = "GET", data) {
   const result = await fetch("/api/" + path, {
@@ -23,7 +23,7 @@ async function request(path, method = "GET", data) {
 
 function Transactions({ rows, disputes, select }) {
   if (!rows.length) return <p className="empty">No matching transactions.</p>;
-  return <ul className="transactions">{rows.map(tx => <li key={tx.id}>
+  return <ul className="transactions">{rows.map(tx => <li key={tx.id} data-testid={tx.reference || tx.id}>
     <button onClick={() => select("transaction", tx)} className="tx">
       <span className="tx-icon" aria-hidden="true">{tx.amount < 0 ? "↙" : "▤"}</span>
       <span><strong>{tx.merchant}</strong><small>{tx.category} · {date(tx.date)}</small></span>
@@ -35,6 +35,7 @@ function Transactions({ rows, disputes, select }) {
 
 function amountDue(card) {
   const statement = card.statements[0];
+  if (!statement) return { minimum: 0, statement: 0 };
   const paid = -card.transactions.filter(tx => tx.category === "Payment" && tx.date > statement.through)
     .reduce((sum, tx) => sum + tx.amount, 0);
   return { minimum: Math.max(0, statement.minimum - paid), statement: Math.max(0, statement.balance - paid) };
@@ -55,9 +56,9 @@ function Overview({ card, name, select }) {
       </section>
       <section className="panel summary">
         <h2>Payment summary</h2>
-        <dl><dt>Statement balance</dt><dd>{money(statement.balance)}</dd>
+        <dl><dt>Statement balance</dt><dd>{money(statement?.balance || 0)}</dd>
           <dt>Minimum remaining</dt><dd>{money(amountDue(card).minimum)}</dd>
-          <dt>Due date</dt><dd>{date(statement.due)}</dd>
+          <dt>Due date</dt><dd>{statement ? date(statement.due) : "No payment due"}</dd>
           <dt>Available credit</dt><dd>{money(card.limit - card.balance - pending)}</dd></dl>
       </section>
     </div>
@@ -89,6 +90,9 @@ function Activity({ card, select }) {
 function Statements({ card }) {
   const [index, setIndex] = useState(0);
   const statement = card.statements[index];
+  if (!statement) return <><h1>Statements</h1><section className="panel narrow">
+    <p className="empty">No statements available.</p>
+  </section></>;
   function download() {
     const cell = value => '"' + String(value).replaceAll('"', '""') + '"';
     const csv = [["Date", "Description", "Category", "Amount USD"], ...statement.rows.map(tx =>
@@ -108,6 +112,20 @@ function Statements({ card }) {
       <dt>Minimum at closing</dt><dd>{money(statement.minimum)}</dd>
       <dt>Payment due</dt><dd>{date(statement.due)}</dd></dl>
     <button className="primary" onClick={download}>Download activity CSV</button>
+  </section></>;
+}
+
+function PaymentHistory({ card }) {
+  const completed = card.transactions.filter(tx => tx.category === "Payment" && tx.status === "Posted")
+    .map(tx => ({ ...tx, amount: -tx.amount, status: "Completed" }));
+  const payments = [...completed, ...(card.scheduledPayments || [])]
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return <><h1>Payment history</h1><section className="panel narrow">
+    {payments.length ? <ul>{payments.map(payment =>
+      <li key={payment.id} data-testid={payment.reference || payment.id}>
+        <strong>{payment.reference || payment.id}</strong>
+        <p>{money(payment.amount)} · {date(payment.date)} · {payment.status}</p>
+      </li>)}</ul> : <p className="empty">No payments yet.</p>}
   </section></>;
 }
 
@@ -168,8 +186,8 @@ function Payment({ card, save, busy }) {
 }
 
 function Login({ onLogin }) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("jordan@example.com");
+  const [password, setPassword] = useState("JordanDemo!2026");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event) {
@@ -288,6 +306,7 @@ function Center() {
       {card && <Routes>
         <Route path="/dashboard" element={<Overview card={card} name={portfolio.name} select={select} />} />
         <Route path="/payment" element={<Payment key={key} card={card} save={save} busy={busy} />} />
+        <Route path="/payments" element={<PaymentHistory card={card} />} />
         <Route path="/activity" element={<Activity card={card} select={select} />} />
         <Route path="/statements" element={<Statements key={key} card={card} />} />
         <Route path="/rewards" element={<><h1>Rewards</h1><section className="panel narrow"><h2>Available points</h2>
@@ -309,7 +328,7 @@ function Center() {
     <footer className="shell"><NavLink to="/disputes">Disputes</NavLink><span>Fictional accounts and simulated payments</span></footer>
     {modal && card && <AccountDialog modal={modal} close={close}>
       {modal.type === "transaction" ? <>
-        <dl><dt>Merchant</dt><dd>{modal.tx.merchant}</dd><dt>Amount</dt><dd>{money(modal.tx.amount)}</dd>
+        <dl><dt>Reference</dt><dd>{modal.tx.reference || modal.tx.id}</dd><dt>Merchant</dt><dd>{modal.tx.merchant}</dd><dt>Amount</dt><dd>{money(modal.tx.amount)}</dd>
           <dt>Date</dt><dd>{date(modal.tx.date)}</dd><dt>Status</dt><dd>{modal.tx.status}</dd></dl>
         {disputed && <p>Dispute {disputed.status.toLowerCase()} · {disputed.reason}</p>}
         {!disputed && modal.tx.status === "Posted" && modal.tx.amount > 0 &&
